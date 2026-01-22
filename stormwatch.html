@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>StormWatch™ Chicago</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    body { margin:0; font-family: sans-serif; }
+    #map { height: 500px; width: 100%; }
+    .zip-check { text-align:center; margin-top:15px; }
+    .zip-check input { padding:10px; font-size:16px; width:140px; margin-right:10px; }
+    .zip-check button { padding:10px 20px; background:#63DF4E; color:white; border:none; border-radius:5px; cursor:pointer; }
+    #zipResults { margin-top:15px; font-weight:bold; font-size:16px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="zip-check">
+    <input type="text" id="zipInput" placeholder="Enter ZIP code">
+    <button id="zipButton">Check My ZIP</button>
+    <div id="zipResults"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.2/papaparse.min.js"></script>
+
+  <script>
+    // Initialize Leaflet map
+    var map = L.map('map').setView([41.85, -87.65], 10);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:'&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Load hail data
+    var hailPoints = [];
+    var stormZips = {};
+    window.stormZips = stormZips;
+
+    var year = new Date().getFullYear() - 1;
+    var csvUrl = 'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d'+year+'_c'+year+'1231.csv.gz';
+
+    Papa.parse(csvUrl, { download:true, header:true, complete:function(results){
+      results.data.forEach(row=>{
+        if(row.STATE==="ILLINOIS" && row.EVENT_TYPE==="Hail"){
+          var lat=parseFloat(row.BEGIN_LAT);
+          var lon=parseFloat(row.BEGIN_LON);
+          var size=parseFloat(row.MAGNITUDE);
+          var zip=row.ZIPCODE;
+          if(lat && lon && size){
+            hailPoints.push([lat,lon,size]);
+            if(zip){ if(!stormZips[zip] || stormZips[zip]<size) stormZips[zip]=size; }
+          }
+        }
+      });
+
+      // Render heatmap and markers
+      L.heatLayer(hailPoints,{radius:25,blur:15,maxZoom:17}).addTo(map);
+      hailPoints.forEach(pt=>{
+        var color = pt[2]>1.5?"red":pt[2]>1?"orange":"yellow";
+        L.circleMarker([pt[0],pt[1]],{radius:pt[2]*4,fillColor:color,color:'#000',weight:1,fillOpacity:0.7}).addTo(map)
+          .bindPopup("Hail Size: "+pt[2]+'"');
+      });
+    }});
+
+    // ZIP check button
+    document.getElementById("zipButton").addEventListener("click", function(){
+      var zip = document.getElementById("zipInput").value.trim();
+      var out = document.getElementById("zipResults");
+      if(stormZips[zip]){
+        out.innerHTML = "Recent hail in this ZIP up to "+stormZips[zip]+'"!';
+      } else {
+        out.innerHTML = "No hail found for this ZIP — check after storms occur.";
+      }
+    });
+  </script>
+</body>
+</html>
