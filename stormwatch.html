@@ -50,7 +50,6 @@ body { margin:0; font-family: sans-serif; }
 <div class="legend">
   <div><span style="background:yellow"></span>Hail / Thunderstorm</div>
   <div><span style="background:blue"></span>Wind</div>
-  <div><span style="background:purple"></span>Tornado (simulated)</div>
   <div><span style="background:lightblue"></span>Flood / Heavy Rain</div>
   <div><span style="background:lightgreen"></span>Heavy Rain / Precipitation</div>
   <div><span style="background:cyan"></span>Extreme Cold / Ice</div>
@@ -86,14 +85,20 @@ function getColor(score){
 }
 
 // ==== Hazard weights ====
-var hazardWeights = { tornado:10, hail:30, flood:25, wind:20, cold:20, winter:15, rain:15 };
+var hazardWeights = { hail:30, flood:25, rain:15, cold:20, winter:15 };
 
 // ==== Storage ====
 var zipHazards = {};
 var zipScores = {};
 
-// ==== Sample simplified ZIP polygons (for demo; can be expanded with full GeoJSON) ====
-var zipGeoJSON = {/* load or embed GeoJSON here: features with property ZIP */};
+// ==== Polygons layer & toggle ====
+var polygonsLayer = L.layerGroup().addTo(map);
+document.getElementById("togglePolygons").addEventListener("change", function(){
+  this.checked?map.addLayer(polygonsLayer):map.removeLayer(polygonsLayer);
+});
+
+// ==== Sample simplified ZIP polygons (replace with full GeoJSON for production) ====
+var zipGeoJSON = {/* embed simplified GeoJSON here: features with property ZIP and center: [lat, lon] */};
 
 // ==== Fetch live weather per ZIP center ====
 async function fetchWeather(lat, lon){
@@ -103,11 +108,11 @@ async function fetchWeather(lat, lon){
   return data.daily;
 }
 
-// ==== Compute hazards & scores for each ZIP ====
+// ==== Compute hazards & scores per ZIP ====
 async function computeScores(){
   for(let feature of zipGeoJSON.features){
     let zip = feature.properties.ZIP;
-    let coords = feature.properties.center; // [lat, lon]
+    let coords = feature.properties.center;
     let daily = await fetchWeather(coords[0], coords[1]);
     let hazards = [];
     let score = 0;
@@ -116,35 +121,27 @@ async function computeScores(){
     let precip = daily.precipitation_sum[0];
     let snow = daily.snowfall_sum[0];
 
-    if(tempMin<20){hazards.push("cold"); score += hazardWeights.cold;}
-    if(snow>2){hazards.push("winter"); score += hazardWeights.winter;}
-    if(precip>0.1 && Math.random()>0.5){hazards.push("hail"); score+=hazardWeights.hail;}
-    if(precip>0.2 && Math.random()>0.3){hazards.push("wind"); score+=hazardWeights.wind;}
-    if(Math.random()<0.02){hazards.push("tornado"); score+=hazardWeights.tornado;}
-    if(precip>1){hazards.push("flood"); score+=hazardWeights.flood; hazards.push("rain"); score+=hazardWeights.rain;}
+    if(tempMin < 20){ hazards.push("cold"); score += hazardWeights.cold; }
+    if(snow > 2){ hazards.push("winter"); score += hazardWeights.winter; }
+    if(precip > 0.1){ hazards.push("hail"); score += hazardWeights.hail; }
+    if(precip > 1){ hazards.push("flood"); hazards.push("rain"); score += hazardWeights.flood + hazardWeights.rain; }
 
-    if(score>100) score=100;
+    if(score>100) score = 100;
 
-    zipHazards[zip]=hazards;
-    zipScores[zip]=score;
+    zipHazards[zip] = hazards;
+    zipScores[zip] = score;
 
     // Add polygon
     L.geoJSON(feature, {
       style: function(f){
         return {fillColor:getColor(score), color:'#000', weight:1, fillOpacity:0.7};
       },
-      onEachFeature:function(f,l){
+      onEachFeature: function(f,l){
         l.bindPopup("<strong>ZIP: "+zip+"</strong><br>Hazards: "+hazards.join(", ")+"<br>Storm Severity Score: "+score+"/100");
       }
     }).addTo(polygonsLayer);
   }
 }
-
-// ==== Polygons layer & toggle ====
-var polygonsLayer = L.layerGroup().addTo(map);
-document.getElementById("togglePolygons").addEventListener("change", function(){
-  this.checked?map.addLayer(polygonsLayer):map.removeLayer(polygonsLayer);
-});
 
 // ==== ZIP Checker ====
 document.getElementById("zipButton").addEventListener("click", function(){
