@@ -2,116 +2,146 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>StormWatch™ Chicago</title>
+<title>StormWatch™ Chicago Metro</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 <style>
-body { margin:0; font-family: sans-serif; }
+body { margin:0; font-family:Arial, sans-serif; }
 #map { width:100%; height:650px; }
-.zip-check { text-align:center; margin-top:15px; margin-bottom:10px; }
-.zip-check input { padding:10px; font-size:16px; width:140px; margin-right:10px; }
-.zip-check button { padding:10px 20px; background:#63DF4E; color:white; border:none; border-radius:5px; cursor:pointer; }
-#zipResults { margin-top:10px; font-weight:bold; font-size:16px; }
+.zip-check { text-align:center; padding:10px; }
+.zip-check input { padding:8px; font-size:16px; width:120px; margin-right:8px; }
+.zip-check button { padding:8px 16px; font-size:16px; background:#4CAF50; color:white; border:none; border-radius:4px; cursor:pointer; }
+#zipResults { margin-top:8px; font-size:16px; font-weight:bold; }
 .legend {
-  position:absolute;
-  bottom:10px;
-  left:10px;
-  background:white;
-  padding:10px;
-  border-radius:8px;
-  z-index:1000;
-  box-shadow:0 0 8px rgba(0,0,0,0.3);
+  position:absolute; bottom:10px; left:10px;
+  background:white; padding:10px; border-radius:8px;
+  box-shadow:0 0 8px rgba(0,0,0,0.3); font-size:14px;
 }
-.legend div { margin-bottom:5px; font-size:14px; }
-.legend span { display:inline-block; width:20px; height:20px; margin-right:5px; vertical-align:middle; }
-.toggle-container {
-  position:absolute;
-  top:10px;
-  left:10px;
-  background:white;
-  padding:10px;
-  border-radius:8px;
-  z-index:1000;
-  box-shadow:0 0 8px rgba(0,0,0,0.3);
-}
-.toggle-container label { display:block; margin-bottom:5px; font-size:14px; cursor:pointer; }
+.legend div { margin-bottom:4px; }
+.legend span { display:inline-block; width:18px; height:18px; margin-right:6px; vertical-align:middle; }
 </style>
 </head>
 <body>
 
 <div id="map"></div>
-
 <div class="zip-check">
-  <input type="text" id="zipInput" placeholder="Enter ZIP code">
-  <button id="zipButton">Check My ZIP</button>
+  <input id="zipInput" placeholder="ZIP code">
+  <button id="zipButton">Check ZIP</button>
   <div id="zipResults"></div>
 </div>
 
 <div class="legend">
-  <div><span style="background:#00FF00"></span>Low Severity</div>
-  <div><span style="background:#33FF00"></span></div>
-  <div><span style="background:#66FF00"></span></div>
-  <div><span style="background:#99FF00"></span></div>
-  <div><span style="background:#CCFF00"></span></div>
-  <div><span style="background:#FFFF00"></span></div>
-  <div><span style="background:#FFCC00"></span></div>
-  <div><span style="background:#FF9900"></span></div>
-  <div><span style="background:#FF6600"></span></div>
-  <div><span style="background:#FF0000"></span>High Severity</div>
-</div>
-
-<div class="toggle-container">
-  <label><input type="checkbox" id="togglePolygons" checked> Show ZIP Severity Polygons</label>
+  <div><span style="background:#00FF00"></span>0–10 Very Low</div>
+  <div><span style="background:#33FF00"></span>11–20</div>
+  <div><span style="background:#66FF00"></span>21–30</div>
+  <div><span style="background:#99FF00"></span>31–40</div>
+  <div><span style="background:#CCFF00"></span>41–50</div>
+  <div><span style="background:#FFFF00"></span>51–60</div>
+  <div><span style="background:#FFCC00"></span>61–70</div>
+  <div><span style="background:#FF9900"></span>71–80</div>
+  <div><span style="background:#FF6600"></span>81–90</div>
+  <div><span style="background:#FF0000"></span>91–100 Very High</div>
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script>
-
-// ==== Map setup ====
+// ==== Setup ====
 var map = L.map('map').setView([41.85, -87.65], 10);
 L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
   attribution: '&copy; OpenStreetMap &copy; CartoDB'
 }).addTo(map);
 
-// ==== Severity colors 10-step ====
+// ==== Severity Color ====
 function getColor(score){
-  if(score <= 10) return "#00FF00";
-  else if(score <= 20) return "#33FF00";
-  else if(score <= 30) return "#66FF00";
-  else if(score <= 40) return "#99FF00";
-  else if(score <= 50) return "#CCFF00";
-  else if(score <= 60) return "#FFFF00";
-  else if(score <= 70) return "#FFCC00";
-  else if(score <= 80) return "#FF9900";
-  else if(score <= 90) return "#FF6600";
-  else return "#FF0000";
+  return score <=10 ? "#00FF00" :
+         score <=20 ? "#33FF00" :
+         score <=30 ? "#66FF00" :
+         score <=40 ? "#99FF00" :
+         score <=50 ? "#CCFF00" :
+         score <=60 ? "#FFFF00" :
+         score <=70 ? "#FFCC00" :
+         score <=80 ? "#FF9900" :
+         score <=90 ? "#FF6600" : "#FF0000";
 }
 
 // ==== Hazard weights ====
-var hazardWeights = { hail:30, flood:25, rain:15, cold:20, winter:15 };
+var weights = { hail:30, flood:25, rain:15, cold:20, winter:15 };
+
+var zipData = [
+  {"zip":"60601","center":[41.88527,-87.62197]},
+  {"zip":"60602","center":[41.88304,-87.62906]},
+  {"zip":"60603","center":[41.88018,-87.62740]},
+  {"zip":"60604","center":[41.87799,-87.62928]},
+  {"zip":"60605","center":[41.86644,-87.61956]},
+  {"zip":"60606","center":[41.88178,-87.63724]},
+  {"zip":"60607","center":[41.87467,-87.65000]},
+  {"zip":"60608","center":[41.84887,-87.67139]},
+  {"zip":"60609","center":[41.81263,-87.65559]},
+  {"zip":"60610","center":[41.90388,-87.63738]},
+  {"zip":"60611","center":[41.89483,-87.61944]},
+  {"zip":"60612","center":[41.88009,-87.68734]},
+  {"zip":"60613","center":[41.91341,-87.65355]},
+  {"zip":"60614","center":[41.92235,-87.65346]},
+  {"zip":"60615","center":[41.82785,-87.60532]},
+  {"zip":"60616","center":[41.84865,-87.61845]},
+  {"zip":"60617","center":[41.72863,-87.54889]},
+  {"zip":"60618","center":[41.92117,-87.70129]},
+  {"zip":"60619","center":[41.72966,-87.60696]},
+  {"zip":"60620","center":[41.72624,-87.63847]},
+  {"zip":"60621","center":[41.78840,-87.64638]},
+  {"zip":"60622","center":[41.90315,-87.68027]},
+  {"zip":"60623","center":[41.85329,-87.71158]},
+  {"zip":"60624","center":[41.87623,-87.71921]},
+  {"zip":"60625","center":[41.97,-87.70]},
+  {"zip":"60626","center":[42.011,-87.686]},
+  {"zip":"60628","center":[41.719,-87.606]},
+  {"zip":"60629","center":[41.782,-87.718]},
+  {"zip":"60630","center":[41.979,-87.774]},
+  {"zip":"60631","center":[41.99,-87.809]},
+  {"zip":"60632","center":[41.822,-87.743]},
+  {"zip":"60633","center":[41.695,-87.548]},
+  {"zip":"60634","center":[41.923,-87.808]},
+  {"zip":"60636","center":[41.778,-87.656]},
+  {"zip":"60637","center":[41.802,-87.605]},
+  {"zip":"60638","center":[41.85,-87.78]},
+  {"zip":"60639","center":[41.913,-87.745]},
+  {"zip":"60640","center":[41.98,-87.668]},
+  // Additional suburbs
+  {"zip":"60101","center":[41.93,-88.00]},
+  {"zip":"60106","center":[41.99,-87.94]},
+  {"zip":"60107","center":[41.88,-87.99]},
+  {"zip":"60126","center":[41.91,-87.96]},
+  {"zip":"60148","center":[41.92,-88.08]},
+  {"zip":"60153","center":[41.87,-87.82]},
+  {"zip":"60160","center":[41.98,-87.88]},
+  {"zip":"60172","center":[41.89,-88.01]},
+  {"zip":"60173","center":[41.85,-87.84]},
+  {"zip":"60176","center":[42.00,-87.87]},
+  {"zip":"60185","center":[41.99,-87.89]},
+  {"zip":"60188","center":[41.90,-87.95]},
+  {"zip":"60402","center":[41.62,-87.55]},
+  {"zip":"60406","center":[41.56,-87.67]},
+  {"zip":"60411","center":[41.56,-87.85]},
+  {"zip":"60415","center":[41.62,-87.65]},
+  {"zip":"60422","center":[41.58,-87.77]},
+  {"zip":"60430","center":[41.57,-87.81]},
+  {"zip":"60439","center":[41.57,-87.75]},
+  {"zip":"60452","center":[41.56,-87.68]},
+  {"zip":"60453","center":[41.56,-87.74]},
+  {"zip":"60455","center":[41.63,-87.80]},
+  {"zip":"60456","center":[41.61,-87.66]},
+  {"zip":"60457","center":[41.62,-87.64]},
+  {"zip":"60458","center":[41.62,-87.68]},
+  {"zip":"60501","center":[41.72,-87.56]},
+  {"zip":"60513","center":[41.71,-87.86]},
+  {"zip":"60514","center":[41.80,-87.89]},
+  {"zip":"60515","center":[41.88,-87.92]},
+  {"zip":"60516","center":[41.88,-87.92]}
+];
 
 // ==== Storage ====
-var zipHazards = {};
-var zipScores = {};
+var zipHazards={}, zipScores={};
 
-// ==== Polygons layer & toggle ====
-var polygonsLayer = L.layerGroup().addTo(map);
-document.getElementById("togglePolygons").addEventListener("change", function(){
-  this.checked ? map.addLayer(polygonsLayer) : map.removeLayer(polygonsLayer);
-});
-
-// ==== Inline GeoJSON placeholder ====
-// Replace the features array with full ZCTA polygons for Chicago + collar counties
-var zipGeoJSON = {
-  "type":"FeatureCollection",
-  "features":[
-    {"type":"Feature","properties":{"ZIP":"60601","center":[41.885, -87.622]},"geometry":{"type":"Polygon","coordinates":[[[-87.625,41.887],[-87.619,41.887],[-87.619,41.882],[-87.625,41.882],[-87.625,41.887]]]}},
-    {"type":"Feature","properties":{"ZIP":"60602","center":[41.883, -87.63]},"geometry":{"type":"Polygon","coordinates":[[[-87.632,41.885],[-87.628,41.885],[-87.628,41.88],[-87.632,41.88],[-87.632,41.885]]]}},
-    {"type":"Feature","properties":{"ZIP":"60173","center":[41.856,-87.844]},"geometry":{"type":"Polygon","coordinates":[[[-87.85,41.86],[-87.84,41.86],[-87.84,41.85],[-87.85,41.85],[-87.85,41.86]]]}}
-  ]
-};
-
-// ==== Fetch weather & compute scores ====
 async function fetchWeather(lat, lon){
   var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum&timezone=America/Chicago`;
   var res = await fetch(url);
@@ -120,50 +150,30 @@ async function fetchWeather(lat, lon){
 }
 
 async function computeScores(){
-  for(let feature of zipGeoJSON.features){
-    let zip = feature.properties.ZIP;
-    let coords = feature.properties.center;
-    let daily = await fetchWeather(coords[0], coords[1]);
-    let hazards = [];
-    let score = 0;
-
-    let tempMin = daily.temperature_2m_min[0];
-    let precip = daily.precipitation_sum[0];
-    let snow = daily.snowfall_sum[0];
-
-    if(tempMin < 20){ hazards.push("cold"); score += hazardWeights.cold; }
-    if(snow > 2){ hazards.push("winter"); score += hazardWeights.winter; }
-    if(precip > 0.1){ hazards.push("hail"); score += hazardWeights.hail; }
-    if(precip > 1){ hazards.push("flood"); hazards.push("rain"); score += hazardWeights.flood + hazardWeights.rain; }
-
-    if(score>100) score = 100;
-
-    zipHazards[zip] = hazards;
-    zipScores[zip] = score;
-
-    L.geoJSON(feature,{
-      style: f => ({fillColor:getColor(score), color:'#000', weight:1, fillOpacity:0.7}),
-      onEachFeature: (f,l) => l.bindPopup(`<strong>ZIP: ${zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Storm Severity Score: ${score}/100`)
-    }).addTo(polygonsLayer);
+  for(let z of zipData){
+    let daily = await fetchWeather(z.center[0], z.center[1]);
+    let tempMin=daily.temperature_2m_min[0], precip=daily.precipitation_sum[0], snow=daily.snowfall_sum[0];
+    let hazards=[], score=0;
+    if(tempMin<20){hazards.push("Extreme Cold"); score+=weights.cold;}
+    if(snow>2){hazards.push("Winter Storm"); score+=weights.winter;}
+    if(precip>0.1){hazards.push("Hail/Thunder"); score+=weights.hail;}
+    if(precip>1){hazards.push("Flood/Heavy Rain"); score+=weights.flood+weights.rain;}
+    if(score>100) score=100;
+    zipHazards[z.zip]=hazards; zipScores[z.zip]=score;
+    L.circle(z.center,{color:"#000",fillColor:getColor(score),fillOpacity:0.7,radius:2000})
+      .bindPopup(`<strong>ZIP ${z.zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Severity: ${score}/100`)
+      .addTo(map);
   }
 }
 
-// ==== ZIP Checker ====
-document.getElementById("zipButton").addEventListener("click", function(){
-  var zip = document.getElementById("zipInput").value.trim();
-  var out = document.getElementById("zipResults");
-  if(!zipHazards[zip]){
-    out.innerHTML="No data for this ZIP yet.";
-    return;
-  }
-  var hazards = zipHazards[zip];
-  var score = zipScores[zip];
-  out.innerHTML=`<strong>ZIP ${zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Storm Severity Score: ${score}/100`;
+document.getElementById("zipButton").addEventListener("click",function(){
+  var zip=document.getElementById("zipInput").value.trim();
+  var out=document.getElementById("zipResults");
+  if(!zipScores[zip]){out.innerHTML="No data for this ZIP.";return;}
+  out.innerHTML=`<strong>${zip}</strong><br>Hazards: ${zipHazards[zip].join(", ")}<br>Severity: ${zipScores[zip]}/100`;
 });
 
-// ==== Start ====
 computeScores();
-
 </script>
 </body>
 </html>
