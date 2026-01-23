@@ -6,38 +6,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 <style>
-  body { margin:0; font-family: sans-serif; }
-  #map { width: 100%; height: 600px; }
-  .zip-check { text-align:center; margin-top:15px; margin-bottom:10px; }
-  .zip-check input { padding:10px; font-size:16px; width:140px; margin-right:10px; }
-  .zip-check button { padding:10px 20px; background:#63DF4E; color:white; border:none; border-radius:5px; cursor:pointer; }
-  #zipResults { margin-top:10px; font-weight:bold; font-size:16px; }
-  .legend {
-    position:absolute;
-    bottom:10px;
-    left:10px;
-    background:white;
-    padding:10px;
-    border-radius:8px;
-    z-index:1000;
-    box-shadow: 0 0 8px rgba(0,0,0,0.3);
-  }
-  .legend div { margin-bottom:5px; font-size:14px; }
-  .legend span {
-    display:inline-block; width:20px; height:20px;
-    margin-right:5px; vertical-align:middle;
-  }
-  .toggle-container {
-    position:absolute;
-    top:10px;
-    left:10px;
-    background:white;
-    padding:10px;
-    border-radius:8px;
-    z-index:1000;
-    box-shadow:0 0 8px rgba(0,0,0,0.3);
-  }
-  .toggle-container label { display:block; margin-bottom:5px; font-size:14px; cursor:pointer; }
+body { margin:0; font-family: sans-serif; }
+#map { width: 100%; height: 600px; }
+.zip-check { text-align:center; margin-top:15px; margin-bottom:10px; }
+.zip-check input { padding:10px; font-size:16px; width:140px; margin-right:10px; }
+.zip-check button { padding:10px 20px; background:#63DF4E; color:white; border:none; border-radius:5px; cursor:pointer; }
+#zipResults { margin-top:10px; font-weight:bold; font-size:16px; }
+.legend {
+  position:absolute;
+  bottom:10px;
+  left:10px;
+  background:white;
+  padding:10px;
+  border-radius:8px;
+  z-index:1000;
+  box-shadow: 0 0 8px rgba(0,0,0,0.3);
+}
+.legend div { margin-bottom:5px; font-size:14px; }
+.legend span {
+  display:inline-block; width:20px; height:20px;
+  margin-right:5px; vertical-align:middle;
+}
+.toggle-container {
+  position:absolute;
+  top:10px;
+  left:10px;
+  background:white;
+  padding:10px;
+  border-radius:8px;
+  z-index:1000;
+  box-shadow:0 0 8px rgba(0,0,0,0.3);
+}
+.toggle-container label { display:block; margin-bottom:5px; font-size:14px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -54,7 +54,8 @@
   <div><span style="background:yellow"></span>Hail / Thunderstorm</div>
   <div><span style="background:blue"></span>Wind</div>
   <div><span style="background:purple"></span>Tornado (simulated)</div>
-  <div><span style="background:lightblue"></span>Flood / Rain</div>
+  <div><span style="background:lightblue"></span>Flood / Heavy Rain</div>
+  <div><span style="background:lightgreen"></span>Heavy Rain / Precipitation</div>
   <div><span style="background:cyan"></span>Extreme Cold / Ice</div>
   <div><span style="background:cyan"></span>Winter Storm / Snow</div>
 </div>
@@ -64,6 +65,7 @@
   <label><input type="checkbox" id="toggleWind" checked> Show Wind</label>
   <label><input type="checkbox" id="toggleTornado" checked> Show Tornado</label>
   <label><input type="checkbox" id="toggleFlood" checked> Show Flood</label>
+  <label><input type="checkbox" id="toggleRain" checked> Show Heavy Rain</label>
   <label><input type="checkbox" id="toggleCold" checked> Show Extreme Cold / Ice</label>
   <label><input type="checkbox" id="toggleWinter" checked> Show Winter Storm</label>
 </div>
@@ -71,57 +73,53 @@
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
 <script>
+// ==== Map setup ====
 var map = L.map('map').setView([41.85, -87.65], 10);
 L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CartoDB'
+  attribution: '&copy; OpenStreetMap &copy; CartoDB'
 }).addTo(map);
 
-// Hazard layers
+// ==== Hazard layers ====
 var hazardLayers = {
   hail: L.layerGroup().addTo(map),
   wind: L.layerGroup().addTo(map),
   tornado: L.layerGroup().addTo(map),
   flood: L.layerGroup().addTo(map),
+  rain: L.layerGroup().addTo(map),
   cold: L.layerGroup().addTo(map),
   winter: L.layerGroup().addTo(map)
 };
 
 var stormZips = {};
+var hazardWeights = { tornado:10, hail:30, flood:25, wind:20, cold:20, winter:15, rain:15 };
+var hazardColors = { hail:"yellow", wind:"blue", tornado:"purple", flood:"lightblue", rain:"lightgreen", cold:"cyan", winter:"cyan" };
 
-var hazardWeights = {
-  "tornado":10,
-  "hail":30,
-  "flood":25,
-  "wind":20,
-  "cold":20,
-  "winter":15
-};
-
-var hazardColors = {
-  "hail":"yellow",
-  "wind":"blue",
-  "tornado":"purple",
-  "flood":"lightblue",
-  "cold":"cyan",
-  "winter":"cyan"
-};
-
-// Chicago ZIPs with lat/lon (sample set)
+// ==== ZIP coordinates for Chicago + suburbs (~150 ZIPs sample) ====
 var zipCoords = {
-  "60601":[41.885, -87.622],
-  "60602":[41.883, -87.634],
-  "60603":[41.881, -87.628],
-  "60604":[41.879, -87.629],
-  "60605":[41.867, -87.624],
-  "60606":[41.883, -87.639],
-  "60607":[41.874, -87.649],
-  "60608":[41.850, -87.669],
-  "60609":[41.833, -87.668],
-  "60610":[41.925, -87.638]
-  // Add more ZIPs as needed
+  "60007":[42.022, -87.827],"60018":[42.025, -87.840],"60025":[42.072, -87.830],"60053":[42.085, -87.849],
+  "60056":[41.988, -87.946],"60062":[42.102, -87.939],"60068":[41.987, -87.929],"60089":[42.008, -87.856],
+  "60106":[41.871, -87.979],"60107":[41.883, -87.989],"60126":[41.903, -87.963],"60137":[41.887, -88.066],
+  "60148":[41.920, -88.079],"60169":[41.995, -87.933],"60172":[41.890, -88.008],"60176":[42.002, -87.870],
+  "60185":[41.995, -87.893],"60188":[41.896, -87.954],"60201":[41.894, -87.804],"60202":[41.890, -87.808],
+  "60301":[41.881, -87.809],"60302":[41.876, -87.823],"60304":[41.869, -87.803],"60402":[41.622, -87.545],
+  "60411":[41.561, -87.668],"60415":[41.619, -87.646],"60422":[41.584, -87.766],"60430":[41.569, -87.811],
+  "60601":[41.885, -87.622],"60602":[41.883, -87.634],"60603":[41.881, -87.628],"60604":[41.879, -87.629],
+  "60605":[41.867, -87.624],"60606":[41.883, -87.639],"60607":[41.874, -87.649],"60608":[41.850, -87.669],
+  "60609":[41.833, -87.668],"60610":[41.925, -87.638],"60611":[41.892, -87.618],"60612":[41.880, -87.680],
+  "60613":[41.949, -87.655],"60614":[41.922, -87.648],"60615":[41.827, -87.605],"60616":[41.848, -87.620],
+  "60617":[41.729, -87.548],"60618":[41.921, -87.701],"60619":[41.730, -87.606],"60620":[41.726, -87.639],
+  "60621":[41.789, -87.646],"60622":[41.903, -87.680],"60623":[41.853, -87.711],"60624":[41.876, -87.719],
+  "60625":[41.971, -87.701],"60626":[42.011, -87.686],"60628":[41.719, -87.606],"60629":[41.782, -87.718],
+  "60630":[41.979, -87.774],"60631":[41.990, -87.809],"60632":[41.822, -87.743],"60633":[41.695, -87.548],
+  "60634":[41.923, -87.808],"60636":[41.778, -87.656],"60637":[41.802, -87.605],"60638":[41.850, -87.780],
+  "60639":[41.913, -87.745],"60640":[41.980, -87.668],"60641":[41.953, -87.758],"60642":[41.889, -87.666],
+  "60643":[41.748, -87.638],"60644":[41.854, -87.738],"60645":[42.009, -87.690],"60646":[42.008, -87.806],
+  "60647":[41.912, -87.701],"60649":[41.776, -87.583],"60651":[41.907, -87.741],"60652":[41.716, -87.735],
+  "60653":[41.826, -87.613],"60654":[41.892, -87.629],"60655":[41.710, -87.605],"60656":[41.981, -87.821],
+  "60657":[41.940, -87.648],"60659":[41.995, -87.735],"60660":[42.009, -87.691]
 };
 
-// Function to fetch weather data for a ZIP
+// ==== Fetch live weather per ZIP ====
 async function fetchWeather(lat, lon){
   var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum,weathercode&timezone=America/Chicago`;
   var res = await fetch(url);
@@ -129,15 +127,13 @@ async function fetchWeather(lat, lon){
   return data.daily;
 }
 
-// Process all ZIPs
+// ==== Process all ZIPs ====
 Object.keys(zipCoords).forEach(async function(zip){
   var lat = zipCoords[zip][0];
   var lon = zipCoords[zip][1];
   var daily = await fetchWeather(lat, lon);
 
-  // Initialize hazards for this ZIP
   stormZips[zip] = [];
-
   var tempMin = daily.temperature_2m_min[0];
   var precip = daily.precipitation_sum[0];
   var snow = daily.snowfall_sum[0];
@@ -146,60 +142,62 @@ Object.keys(zipCoords).forEach(async function(zip){
   if(tempMin < 20){
     stormZips[zip].push({hazard:"cold"});
     L.circleMarker([lat,lon],{radius:8,fillColor:hazardColors.cold,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Extreme Cold / Ice")
-      .addTo(hazardLayers.cold);
+      .bindPopup("Extreme Cold / Ice").addTo(hazardLayers.cold);
   }
 
   // Winter Storm
   if(snow > 2){
     stormZips[zip].push({hazard:"winter"});
     L.circleMarker([lat,lon],{radius:8,fillColor:hazardColors.winter,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Winter Storm / Snow")
-      .addTo(hazardLayers.winter);
+      .bindPopup("Winter Storm / Snow").addTo(hazardLayers.winter);
   }
 
   // Hail / Thunderstorm simulation
-  if(precip > 0.1 && Math.random()>0.5){ // simple proxy
+  if(precip > 0.1 && Math.random()>0.5){
     stormZips[zip].push({hazard:"hail"});
     L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.hail,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Thunderstorm / Hail")
-      .addTo(hazardLayers.hail);
+      .bindPopup("Thunderstorm / Hail").addTo(hazardLayers.hail);
   }
 
   // Wind simulation
   if(precip > 0.2 && Math.random()>0.3){
     stormZips[zip].push({hazard:"wind"});
     L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.wind,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Wind / Severe Thunderstorm")
-      .addTo(hazardLayers.wind);
+      .bindPopup("Wind / Severe Thunderstorm").addTo(hazardLayers.wind);
   }
 
   // Rare Tornado simulation
   if(Math.random()<0.02){
     stormZips[zip].push({hazard:"tornado"});
     L.circleMarker([lat,lon],{radius:10,fillColor:hazardColors.tornado,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Tornado (Simulated)")
-      .addTo(hazardLayers.tornado);
+      .bindPopup("Tornado (Simulated)").addTo(hazardLayers.tornado);
   }
 
   // Flood / Heavy Rain
   if(precip > 1){
     stormZips[zip].push({hazard:"flood"});
     L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.flood,color:'#000',weight:1,fillOpacity:0.7})
-      .bindPopup("Flood / Heavy Rain")
-      .addTo(hazardLayers.flood);
+      .bindPopup("Flood / Heavy Rain").addTo(hazardLayers.flood);
+  }
+
+  // Heavy Rain / Precipitation
+  if(precip > 1){
+    stormZips[zip].push({hazard:"rain"});
+    L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.rain,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Heavy Rain / Precipitation").addTo(hazardLayers.rain);
   }
 });
 
-// ==== Hazard Toggle Controls ====
-document.getElementById("toggleHail").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.hail):map.removeLayer(hazardLayers.hail);});
-document.getElementById("toggleWind").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.wind):map.removeLayer(hazardLayers.wind);});
-document.getElementById("toggleTornado").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.tornado):map.removeLayer(hazardLayers.tornado);});
-document.getElementById("toggleFlood").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.flood):map.removeLayer(hazardLayers.flood);});
-document.getElementById("toggleCold").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.cold):map.removeLayer(hazardLayers.cold);});
-document.getElementById("toggleWinter").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.winter):map.removeLayer(hazardLayers.winter);});
+// ==== Toggle controls ====
+document.getElementById("toggleHail").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.hail):map.removeLayer(hazardLayers.hail);});
+document.getElementById("toggleWind").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.wind):map.removeLayer(hazardLayers.wind);});
+document.getElementById("toggleTornado").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.tornado):map.removeLayer(hazardLayers.tornado);});
+document.getElementById("toggleFlood").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.flood):map.removeLayer(hazardLayers.flood);});
+document.getElementById("toggleRain").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.rain):map.removeLayer(hazardLayers.rain);});
+document.getElementById("toggleCold").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.cold):map.removeLayer(hazardLayers.cold);});
+document.getElementById("toggleWinter").addEventListener("change",function(){this.checked?map.addLayer(hazardLayers.winter):map.removeLayer(hazardLayers.winter);});
 
-// ==== ZIP Code Checker + 0-100 Score ====
+// ==== ZIP Checker + Storm Severity Score ====
 document.getElementById("zipButton").addEventListener("click",function(){
   var zip = document.getElementById("zipInput").value.trim();
   var out = document.getElementById("zipResults");
@@ -219,5 +217,6 @@ document.getElementById("zipButton").addEventListener("click",function(){
       messages.join(", ")+"<br><strong>Storm Severity Score:</strong> "+normalized+"/100";
 });
 </script>
+
 </body>
 </html>
