@@ -8,13 +8,27 @@
 <style>
   body { margin:0; font-family: sans-serif; }
   #map { width: 100%; height: 500px; }
-  .zip-check { text-align:center; margin-top:15px; }
+
+  .zip-check { text-align:center; margin-top:15px; margin-bottom:10px; }
   .zip-check input { padding:10px; font-size:16px; width:140px; margin-right:10px; }
   .zip-check button { padding:10px 20px; background:#63DF4E; color:white; border:none; border-radius:5px; cursor:pointer; }
-  #zipResults { margin-top:15px; font-weight:bold; font-size:16px; }
-  .legend { position:absolute; bottom:10px; left:10px; background:white; padding:10px; border-radius:8px; z-index:1000; }
-  .legend div { margin-bottom:5px; }
-  .legend span { display:inline-block; width:20px; height:20px; margin-right:5px; }
+  #zipResults { margin-top:10px; font-weight:bold; font-size:16px; }
+
+  .legend {
+    position:absolute;
+    bottom:10px;
+    left:10px;
+    background:white;
+    padding:10px;
+    border-radius:8px;
+    z-index:1000;
+    box-shadow: 0 0 8px rgba(0,0,0,0.3);
+  }
+  .legend div { margin-bottom:5px; font-size:14px; }
+  .legend span {
+    display:inline-block; width:20px; height:20px;
+    margin-right:5px; vertical-align:middle;
+  }
 </style>
 </head>
 <body>
@@ -33,7 +47,7 @@
   <div><span style="background:blue"></span>Thunderstorm Wind</div>
   <div><span style="background:purple"></span>Tornado</div>
   <div><span style="background:lightblue"></span>Heavy Rain / Flash Flood</div>
-  <div><span style="background:cyan"></span>Extreme Cold / Winter Storm / Ice</div>
+  <div><span style="background:cyan"></span>Winter Storm / Ice / Extreme Cold</div>
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
@@ -41,7 +55,7 @@
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.2/papaparse.min.js"></script>
 
 <script>
-  // Initialize Leaflet map
+  // ===== MAP SETUP =====
   var map = L.map('map').setView([41.85, -87.65], 10);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution:'&copy; OpenStreetMap contributors'
@@ -51,12 +65,29 @@
   var stormZips = {};
   window.stormZips = stormZips;
 
-  // Event types to include
-  var eventTypes = ["Hail","Thunderstorm Wind","Tornado","Heavy Rain","Flash Flood","Winter Storm","Extreme Cold/Wind Chill","Ice Storm"];
-  
-  // Load NOAA CSV
+  // ===== EVENT TYPE COLORS (Always Gives a Color) =====
+  var typeColors = {
+    "hail": "yellow",
+    "thunderstorm wind": "blue",
+    "tornado": "purple",
+    "heavy rain": "lightblue",
+    "flash flood": "lightblue",
+    "winter storm": "cyan",
+    "extreme cold/wind chill": "cyan",
+    "ice storm": "cyan"
+  };
+
+  // Full list of event types we allow
+  var eventTypes = Object.keys(typeColors).map(x => x.toLowerCase());
+
+  // NOAA source
   var year = new Date().getFullYear() - 1;
-  var csvUrl = 'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d'+year+'_c'+year+'1231.csv.gz';
+  var csvUrl =
+    'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d' +
+    year +
+    '_c' +
+    year +
+    '1231.csv.gz';
 
   Papa.parse(csvUrl, {
     download:true,
@@ -67,57 +98,69 @@
         var lon = parseFloat(row.BEGIN_LON);
         var size = parseFloat(row.MAGNITUDE);
         var zip = row.ZIPCODE;
-        var type = row.EVENT_TYPE;
+        var typeRaw = row.EVENT_TYPE || "";
+        var type = typeRaw.trim().toLowerCase();
 
-        // Only Chicago metro area
-        if(lat && lon && type && eventTypes.includes(type) && lat>41 && lat<42.5 && lon>-88.5 && lon<-87){
-          eventPoints.push([lat, lon, size, type]);
-          if(zip){ if(!stormZips[zip] || stormZips[zip]<size) stormZips[zip]=size; }
+        // Filter by Chicago metro bounding box
+        if(lat && lon && eventTypes.includes(type) && lat>41 && lat<42.5 && lon>-88.5 && lon<-87){
+          eventPoints.push([lat, lon, size, typeRaw]);
+
+          if(zip){
+            if(!stormZips[zip]) stormZips[zip] = [];
+            stormZips[zip].push({type:typeRaw,size:size});
+          }
         }
       });
 
-      // Heatmap (all events)
+      // ===== HEATMAP =====
       var heatData = eventPoints.map(pt=>[pt[0], pt[1], pt[2] || 1]);
       L.heatLayer(heatData, {radius:35, blur:20, maxZoom:17}).addTo(map);
 
-      // Circle markers
+      // ===== CIRCLE MARKERS =====
       eventPoints.forEach(pt=>{
-        var color;
-        switch(pt[3]){
-          case "Hail": color = pt[2]>1.5?"red":"yellow"; break;
-          case "Thunderstorm Wind": color = "blue"; break;
-          case "Tornado": color = "purple"; break;
-          case "Heavy Rain":
-          case "Flash Flood": color = "lightblue"; break;
-          case "Winter Storm":
-          case "Extreme Cold/Wind Chill":
-          case "Ice Storm": color = "cyan"; break;
-          default: color="gray";
+        var rawType = pt[3];
+        var typeNormalized = rawType.trim().toLowerCase();
+
+        // Select color
+        var baseColor = typeColors[typeNormalized] || "gray";
+
+        // Hail overrides based on size
+        var finalColor = baseColor;
+        if(typeNormalized === "hail"){
+          if(pt[2] > 1.5) finalColor = "red";
+          else finalColor = "yellow";
         }
+
         L.circleMarker([pt[0], pt[1]],{
-          radius: Math.max(pt[2]*4, 3),
-          fillColor: color,
+          radius: Math.max(pt[2]*4 || 4, 3),
+          fillColor: finalColor,
           color:'#000',
           weight:1,
           fillOpacity:0.7
         }).addTo(map)
-          .bindPopup(pt[3]+(pt[2]?' – Size: '+pt[2]+'"':''));
+          .bindPopup(rawType + (pt[2] ? ' – Size: '+pt[2]+'"' : ''));
       });
     }
   });
 
-  // ZIP check
+  // ===== ZIP CHECKER =====
   document.getElementById("zipButton").addEventListener("click", function(){
     var zip = document.getElementById("zipInput").value.trim();
     var out = document.getElementById("zipResults");
+
     if(stormZips[zip]){
-      out.innerHTML = "Recent severe weather in this ZIP up to "+stormZips[zip]+'"!';
+      var messages = stormZips[zip].map(e=>{
+        var type = e.type;
+        if(type.toLowerCase()=="hail" && e.size)
+          return type + " – " + e.size + '"';
+        return type;
+      });
+
+      out.innerHTML = "Recent severe weather in this ZIP: " + messages.join(", ");
     } else {
-      out.innerHTML = "No recorded severe weather for this ZIP — check after storms occur.";
+      out.innerHTML = "No recorded severe weather for this ZIP — check again after major storms.";
     }
   });
-
 </script>
-
 </body>
 </html>
