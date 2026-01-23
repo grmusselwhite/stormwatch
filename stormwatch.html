@@ -61,7 +61,7 @@ body { margin:0; font-family:Arial, sans-serif; }
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 60px;       
+    width: 60px;
     height: 60px;
     border-radius: 50%;
     border: 2px solid #333;
@@ -70,6 +70,7 @@ body { margin:0; font-family:Arial, sans-serif; }
     text-align: center;
     line-height: 1.1;
     padding: 0;
+    margin: 0;
 }
 
 /* ZIP Checker */
@@ -110,7 +111,7 @@ body { margin:0; font-family:Arial, sans-serif; }
 
 <script>
 // -----------------------------
-// 100 ZIPs Chicago + suburbs
+// ZIPs Chicago + suburbs (100)
 var zips = [
 { zip:"60601", center:[41.886,-87.623]},{ zip:"60602", center:[41.883,-87.628]},{ zip:"60603", center:[41.880,-87.626]},
 { zip:"60604", center:[41.878,-87.629]},{ zip:"60605", center:[41.867,-87.624]},{ zip:"60606", center:[41.882,-87.637]},
@@ -174,7 +175,7 @@ L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
 }).addTo(map);
 
 var bubbleLayer = L.layerGroup().addTo(map);
-var displayMode = 'severity'; // default text
+var displayMode = 'severity';
 
 // -----------------------------
 // Fetch Weather & create bubbles
@@ -194,21 +195,28 @@ async function loadData(){
 
     // compute severity score
     let score=0;
-    if(precip>3) score+=40;
-    if(wind>25) score+=30;
-    if(temp<=32) score+=30;
+    let risks=[];
+    if(precip>3){ score+=30; risks.push("Heavy Rain"); }
+    if(wind>25){ score+=30; risks.push("Wind"); }
+    if(temp<=32){ score+=40; risks.push("Extreme Cold"); }
     if(score>100) score=100;
 
-    // create divIcon
-    let iconText = (displayMode==='severity') ? getSeverityLabel(score) : wind+" mph";
+    let severityLabel = getSeverityLabel(score);
 
-    let bubbleIcon=L.divIcon({
+    // create divIcon without default leaflet class
+    let iconText = (displayMode==='severity') ? severityLabel : wind+" mph";
+
+    let bubbleIcon = L.divIcon({
+      className: '', // remove default leaflet divIcon styling
       html:`<div class="storm-bubble" style="background:${getColor(score)}">${iconText}</div>`,
-      iconSize:[60,60], iconAnchor:[30,30]
+      iconSize:[60,60],
+      iconAnchor:[30,30],
+      popupAnchor:[0,-30]
     });
 
     L.marker(z.center,{icon:bubbleIcon})
-      .bindPopup(`<b>${z.zip}</b><br>Severity: ${getSeverityLabel(score)}<br>Wind: ${wind} mph<br>Score: ${score}`)
+      .bindPopup(`<b>${z.zip}</b><br>Severity: ${severityLabel}<br>Wind: ${wind} mph<br>Score: ${score}<br>Risks: ${risks.join(", ")}`)
+      .bindTooltip(`Risks: ${risks.join(", ")}`, {permanent:false, direction:"top", className:"leaflet-tooltip"})
       .addTo(bubbleLayer);
   }
 }
@@ -230,7 +238,27 @@ function checkZip(){
     document.getElementById("zipResult").innerHTML="ZIP not found.";
     return;
   }
-  document.getElementById("zipResult").innerHTML="Location found on map.";
+
+  // Compute risk and score for this ZIP
+  (async ()=>{
+    let lat=f.center[0], lon=f.center[1];
+    const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`;
+    const r=await fetch(url);
+    const w=await r.json();
+    let wind = Math.round(w.current_weather.windspeed || 0);
+    let temp = w.current_weather.temperature;
+    let precip = w.current_weather.precipitation || 0;
+    let score=0;
+    let risks=[];
+    if(precip>3){ score+=30; risks.push("Heavy Rain"); }
+    if(wind>25){ score+=30; risks.push("Wind"); }
+    if(temp<=32){ score+=40; risks.push("Extreme Cold"); }
+    if(score>100) score=100;
+    let severityLabel = getSeverityLabel(score);
+
+    document.getElementById("zipResult").innerHTML=
+      `<b>ZIP: ${f.zip}</b><br>Severity: ${severityLabel}<br>Wind: ${wind} mph<br>Score: ${score}<br>Risks: ${risks.join(", ")}`;
+  })();
 }
 </script>
 </body>
