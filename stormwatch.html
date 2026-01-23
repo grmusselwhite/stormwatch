@@ -33,6 +33,7 @@
   <div><span style="background:blue"></span>Thunderstorm Wind</div>
   <div><span style="background:purple"></span>Tornado</div>
   <div><span style="background:lightblue"></span>Heavy Rain / Flash Flood</div>
+  <div><span style="background:cyan"></span>Extreme Cold / Winter Storm / Ice</div>
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
@@ -50,8 +51,10 @@
   var stormZips = {};
   window.stormZips = stormZips;
 
-  var eventTypes = ["Hail","Thunderstorm Wind","Tornado","Heavy Rain","Flash Flood"];
+  // Event types to include
+  var eventTypes = ["Hail","Thunderstorm Wind","Tornado","Heavy Rain","Flash Flood","Winter Storm","Extreme Cold/Wind Chill","Ice Storm"];
   
+  // Load NOAA CSV
   var year = new Date().getFullYear() - 1;
   var csvUrl = 'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d'+year+'_c'+year+'1231.csv.gz';
 
@@ -66,14 +69,14 @@
         var zip = row.ZIPCODE;
         var type = row.EVENT_TYPE;
 
-        // Only include Chicago metro area
+        // Only Chicago metro area
         if(lat && lon && type && eventTypes.includes(type) && lat>41 && lat<42.5 && lon>-88.5 && lon<-87){
           eventPoints.push([lat, lon, size, type]);
           if(zip){ if(!stormZips[zip] || stormZips[zip]<size) stormZips[zip]=size; }
         }
       });
 
-      // Heatmap: include all events
+      // Heatmap (all events)
       var heatData = eventPoints.map(pt=>[pt[0], pt[1], pt[2] || 1]);
       L.heatLayer(heatData, {radius:35, blur:20, maxZoom:17}).addTo(map);
 
@@ -86,6 +89,9 @@
           case "Tornado": color = "purple"; break;
           case "Heavy Rain":
           case "Flash Flood": color = "lightblue"; break;
+          case "Winter Storm":
+          case "Extreme Cold/Wind Chill":
+          case "Ice Storm": color = "cyan"; break;
           default: color="gray";
         }
         L.circleMarker([pt[0], pt[1]],{
