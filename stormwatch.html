@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 <style>
-body { margin:0; font-family:Arial, sans-serif; }
+body { margin:0; font-family:Arial,sans-serif; }
 #map { width:100%; height:650px; }
 .zip-check { text-align:center; padding:10px; }
 .zip-check input { padding:8px; font-size:16px; width:120px; margin-right:8px; }
@@ -45,13 +45,13 @@ body { margin:0; font-family:Arial, sans-serif; }
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script>
-// ==== Setup ====
+// ==== Map Setup ====
 var map = L.map('map').setView([41.85, -87.65], 10);
-L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
+var baseLayer = L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
   attribution: '&copy; OpenStreetMap &copy; CartoDB'
 }).addTo(map);
 
-// ==== Severity Color ====
+// ==== Severity Color Scale ====
 function getColor(score){
   return score <=10 ? "#00FF00" :
          score <=20 ? "#33FF00" :
@@ -64,115 +64,87 @@ function getColor(score){
          score <=90 ? "#FF6600" : "#FF0000";
 }
 
-// ==== Hazard weights ====
-var weights = { hail:30, flood:25, rain:15, cold:20, winter:15 };
+// ==== Wind Color Scale ====
+function getWindColor(speed){
+  return speed <=5 ? "#33CCFF" :
+         speed <=10 ? "#0099FF" :
+         speed <=15 ? "#0066CC" :
+         speed <=20 ? "#003399" : "#000066";
+}
 
+// ==== Hazard weights ====
+var weights = { hail:30, flood:25, rain:15, cold:20, winter:15, wind:20 };
+
+// ==== ZIP Data (centroids) ====
 var zipData = [
   {"zip":"60601","center":[41.88527,-87.62197]},
   {"zip":"60602","center":[41.88304,-87.62906]},
-  {"zip":"60603","center":[41.88018,-87.62740]},
-  {"zip":"60604","center":[41.87799,-87.62928]},
-  {"zip":"60605","center":[41.86644,-87.61956]},
-  {"zip":"60606","center":[41.88178,-87.63724]},
-  {"zip":"60607","center":[41.87467,-87.65000]},
-  {"zip":"60608","center":[41.84887,-87.67139]},
-  {"zip":"60609","center":[41.81263,-87.65559]},
-  {"zip":"60610","center":[41.90388,-87.63738]},
-  {"zip":"60611","center":[41.89483,-87.61944]},
-  {"zip":"60612","center":[41.88009,-87.68734]},
-  {"zip":"60613","center":[41.91341,-87.65355]},
   {"zip":"60614","center":[41.92235,-87.65346]},
-  {"zip":"60615","center":[41.82785,-87.60532]},
-  {"zip":"60616","center":[41.84865,-87.61845]},
-  {"zip":"60617","center":[41.72863,-87.54889]},
-  {"zip":"60618","center":[41.92117,-87.70129]},
-  {"zip":"60619","center":[41.72966,-87.60696]},
-  {"zip":"60620","center":[41.72624,-87.63847]},
-  {"zip":"60621","center":[41.78840,-87.64638]},
-  {"zip":"60622","center":[41.90315,-87.68027]},
-  {"zip":"60623","center":[41.85329,-87.71158]},
-  {"zip":"60624","center":[41.87623,-87.71921]},
-  {"zip":"60625","center":[41.97,-87.70]},
-  {"zip":"60626","center":[42.011,-87.686]},
-  {"zip":"60628","center":[41.719,-87.606]},
-  {"zip":"60629","center":[41.782,-87.718]},
-  {"zip":"60630","center":[41.979,-87.774]},
-  {"zip":"60631","center":[41.99,-87.809]},
-  {"zip":"60632","center":[41.822,-87.743]},
-  {"zip":"60633","center":[41.695,-87.548]},
-  {"zip":"60634","center":[41.923,-87.808]},
-  {"zip":"60636","center":[41.778,-87.656]},
-  {"zip":"60637","center":[41.802,-87.605]},
-  {"zip":"60638","center":[41.85,-87.78]},
-  {"zip":"60639","center":[41.913,-87.745]},
-  {"zip":"60640","center":[41.98,-87.668]},
-  // Additional suburbs
-  {"zip":"60101","center":[41.93,-88.00]},
-  {"zip":"60106","center":[41.99,-87.94]},
-  {"zip":"60107","center":[41.88,-87.99]},
-  {"zip":"60126","center":[41.91,-87.96]},
-  {"zip":"60148","center":[41.92,-88.08]},
-  {"zip":"60153","center":[41.87,-87.82]},
-  {"zip":"60160","center":[41.98,-87.88]},
-  {"zip":"60172","center":[41.89,-88.01]},
   {"zip":"60173","center":[41.85,-87.84]},
-  {"zip":"60176","center":[42.00,-87.87]},
-  {"zip":"60185","center":[41.99,-87.89]},
-  {"zip":"60188","center":[41.90,-87.95]},
+  {"zip":"60126","center":[41.91,-87.96]},
   {"zip":"60402","center":[41.62,-87.55]},
-  {"zip":"60406","center":[41.56,-87.67]},
-  {"zip":"60411","center":[41.56,-87.85]},
-  {"zip":"60415","center":[41.62,-87.65]},
-  {"zip":"60422","center":[41.58,-87.77]},
-  {"zip":"60430","center":[41.57,-87.81]},
-  {"zip":"60439","center":[41.57,-87.75]},
-  {"zip":"60452","center":[41.56,-87.68]},
-  {"zip":"60453","center":[41.56,-87.74]},
-  {"zip":"60455","center":[41.63,-87.80]},
-  {"zip":"60456","center":[41.61,-87.66]},
-  {"zip":"60457","center":[41.62,-87.64]},
-  {"zip":"60458","center":[41.62,-87.68]},
-  {"zip":"60501","center":[41.72,-87.56]},
-  {"zip":"60513","center":[41.71,-87.86]},
-  {"zip":"60514","center":[41.80,-87.89]},
-  {"zip":"60515","center":[41.88,-87.92]},
-  {"zip":"60516","center":[41.88,-87.92]}
+  {"zip":"60514","center":[41.80,-87.89]}
+  // Add more ZIPs as needed
 ];
 
 // ==== Storage ====
-var zipHazards={}, zipScores={};
+var zipHazards={}, zipScores={}, zipWind={};
+var stormLayer = L.layerGroup().addTo(map);
+var windLayer = L.layerGroup();
+var radarLayer = L.tileLayer('https://tilecache.rainviewer.com/v2/radar/0/0/0/0/0/1/1.png', {opacity:0.5});
 
+// ==== Fetch weather per ZIP ====
 async function fetchWeather(lat, lon){
-  var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum&timezone=America/Chicago`;
+  var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum,windspeed_10m_max&timezone=America/Chicago`;
   var res = await fetch(url);
   var data = await res.json();
   return data.daily;
 }
 
+// ==== Compute Scores & Draw Circles ====
 async function computeScores(){
   for(let z of zipData){
     let daily = await fetchWeather(z.center[0], z.center[1]);
-    let tempMin=daily.temperature_2m_min[0], precip=daily.precipitation_sum[0], snow=daily.snowfall_sum[0];
+    let tempMin=daily.temperature_2m_min[0], precip=daily.precipitation_sum[0], snow=daily.snowfall_sum[0], wind=daily.windspeed_10m_max[0];
     let hazards=[], score=0;
     if(tempMin<20){hazards.push("Extreme Cold"); score+=weights.cold;}
     if(snow>2){hazards.push("Winter Storm"); score+=weights.winter;}
     if(precip>0.1){hazards.push("Hail/Thunder"); score+=weights.hail;}
     if(precip>1){hazards.push("Flood/Heavy Rain"); score+=weights.flood+weights.rain;}
-    if(score>100) score=100;
-    zipHazards[z.zip]=hazards; zipScores[z.zip]=score;
+    zipHazards[z.zip]=hazards;
+    score = Math.min(score,100);
+    zipScores[z.zip]=score;
+    zipWind[z.zip]=wind;
+
+    // Storm circles
     L.circle(z.center,{color:"#000",fillColor:getColor(score),fillOpacity:0.7,radius:2000})
       .bindPopup(`<strong>ZIP ${z.zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Severity: ${score}/100`)
-      .addTo(map);
+      .addTo(stormLayer);
+
+    // Wind circles (same position, separate layer)
+    L.circle(z.center,{color:"#000",fillColor:getWindColor(wind),fillOpacity:0.7,radius:2000})
+      .bindPopup(`<strong>ZIP ${z.zip}</strong><br>Wind Speed: ${wind} mph`)
+      .addTo(windLayer);
   }
 }
 
+// ==== Layer Control ====
+var overlays = {
+  "Storm Severity": stormLayer,
+  "Wind Speed": windLayer,
+  "Radar": radarLayer
+};
+L.control.layers(null, overlays, {collapsed:false}).addTo(map);
+
+// ==== ZIP Checker ====
 document.getElementById("zipButton").addEventListener("click",function(){
   var zip=document.getElementById("zipInput").value.trim();
   var out=document.getElementById("zipResults");
-  if(!zipScores[zip]){out.innerHTML="No data for this ZIP.";return;}
-  out.innerHTML=`<strong>${zip}</strong><br>Hazards: ${zipHazards[zip].join(", ")}<br>Severity: ${zipScores[zip]}/100`;
+  if(!zipScores[zip]){out.innerHTML="No data for this ZIP."; return;}
+  out.innerHTML=`<strong>${zip}</strong><br>Hazards: ${zipHazards[zip].join(", ")}<br>Storm Severity: ${zipScores[zip]}/100<br>Wind Speed: ${zipWind[zip]} mph`;
 });
 
+// ==== Start ====
 computeScores();
 </script>
 </body>
