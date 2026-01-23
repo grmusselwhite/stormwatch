@@ -48,12 +48,16 @@ body { margin:0; font-family: sans-serif; }
 </div>
 
 <div class="legend">
-  <div><span style="background:yellow"></span>Hail / Thunderstorm</div>
-  <div><span style="background:blue"></span>Wind</div>
-  <div><span style="background:lightblue"></span>Flood / Heavy Rain</div>
-  <div><span style="background:lightgreen"></span>Heavy Rain / Precipitation</div>
-  <div><span style="background:cyan"></span>Extreme Cold / Ice</div>
-  <div><span style="background:cyan"></span>Winter Storm / Snow</div>
+  <div><span style="background:#00FF00"></span>Low Severity</div>
+  <div><span style="background:#33FF00"></span></div>
+  <div><span style="background:#66FF00"></span></div>
+  <div><span style="background:#99FF00"></span></div>
+  <div><span style="background:#CCFF00"></span></div>
+  <div><span style="background:#FFFF00"></span></div>
+  <div><span style="background:#FFCC00"></span></div>
+  <div><span style="background:#FF9900"></span></div>
+  <div><span style="background:#FF6600"></span></div>
+  <div><span style="background:#FF0000"></span>High Severity</div>
 </div>
 
 <div class="toggle-container">
@@ -61,9 +65,8 @@ body { margin:0; font-family: sans-serif; }
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet-ajax/dist/leaflet.ajax.min.js"></script>
-
 <script>
+
 // ==== Map setup ====
 var map = L.map('map').setView([41.85, -87.65], 10);
 L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
@@ -94,13 +97,21 @@ var zipScores = {};
 // ==== Polygons layer & toggle ====
 var polygonsLayer = L.layerGroup().addTo(map);
 document.getElementById("togglePolygons").addEventListener("change", function(){
-  this.checked?map.addLayer(polygonsLayer):map.removeLayer(polygonsLayer);
+  this.checked ? map.addLayer(polygonsLayer) : map.removeLayer(polygonsLayer);
 });
 
-// ==== Sample simplified ZIP polygons (replace with full GeoJSON for production) ====
-var zipGeoJSON = {/* embed simplified GeoJSON here: features with property ZIP and center: [lat, lon] */};
+// ==== Inline GeoJSON placeholder ====
+// Replace the features array with full ZCTA polygons for Chicago + collar counties
+var zipGeoJSON = {
+  "type":"FeatureCollection",
+  "features":[
+    {"type":"Feature","properties":{"ZIP":"60601","center":[41.885, -87.622]},"geometry":{"type":"Polygon","coordinates":[[[-87.625,41.887],[-87.619,41.887],[-87.619,41.882],[-87.625,41.882],[-87.625,41.887]]]}},
+    {"type":"Feature","properties":{"ZIP":"60602","center":[41.883, -87.63]},"geometry":{"type":"Polygon","coordinates":[[[-87.632,41.885],[-87.628,41.885],[-87.628,41.88],[-87.632,41.88],[-87.632,41.885]]]}},
+    {"type":"Feature","properties":{"ZIP":"60173","center":[41.856,-87.844]},"geometry":{"type":"Polygon","coordinates":[[[-87.85,41.86],[-87.84,41.86],[-87.84,41.85],[-87.85,41.85],[-87.85,41.86]]]}}
+  ]
+};
 
-// ==== Fetch live weather per ZIP center ====
+// ==== Fetch weather & compute scores ====
 async function fetchWeather(lat, lon){
   var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum&timezone=America/Chicago`;
   var res = await fetch(url);
@@ -108,7 +119,6 @@ async function fetchWeather(lat, lon){
   return data.daily;
 }
 
-// ==== Compute hazards & scores per ZIP ====
 async function computeScores(){
   for(let feature of zipGeoJSON.features){
     let zip = feature.properties.ZIP;
@@ -131,14 +141,9 @@ async function computeScores(){
     zipHazards[zip] = hazards;
     zipScores[zip] = score;
 
-    // Add polygon
-    L.geoJSON(feature, {
-      style: function(f){
-        return {fillColor:getColor(score), color:'#000', weight:1, fillOpacity:0.7};
-      },
-      onEachFeature: function(f,l){
-        l.bindPopup("<strong>ZIP: "+zip+"</strong><br>Hazards: "+hazards.join(", ")+"<br>Storm Severity Score: "+score+"/100");
-      }
+    L.geoJSON(feature,{
+      style: f => ({fillColor:getColor(score), color:'#000', weight:1, fillOpacity:0.7}),
+      onEachFeature: (f,l) => l.bindPopup(`<strong>ZIP: ${zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Storm Severity Score: ${score}/100`)
     }).addTo(polygonsLayer);
   }
 }
@@ -153,12 +158,12 @@ document.getElementById("zipButton").addEventListener("click", function(){
   }
   var hazards = zipHazards[zip];
   var score = zipScores[zip];
-  out.innerHTML="<strong>ZIP "+zip+"</strong><br>Hazards: "+hazards.join(", ")+"<br>Storm Severity Score: "+score+"/100";
+  out.innerHTML=`<strong>ZIP ${zip}</strong><br>Hazards: ${hazards.join(", ")}<br>Storm Severity Score: ${score}/100`;
 });
 
 // ==== Start ====
 computeScores();
-</script>
 
+</script>
 </body>
 </html>
