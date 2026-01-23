@@ -13,6 +13,15 @@
 body { margin:0; font-family:Arial, sans-serif; }
 #map { width:100%; height:80vh; }
 
+/* Toggle button */
+#toggleContainer { text-align:center; margin:10px 0; }
+.toggle-btn {
+  padding:10px 18px;
+  font-size:16px;
+  margin:0 5px;
+  cursor:pointer;
+}
+
 /* Horizontal Legend */
 .legend-container {
     width:100%;
@@ -45,19 +54,22 @@ body { margin:0; font-family:Arial, sans-serif; }
     border:1px solid #444;
 }
 
-/* Bubble style */
+/* Storm / Wind Bubble */
 .storm-bubble {
-    font-weight:bold;
-    font-size:12px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    width:60px;
-    height:60px;
-    border-radius:50%;
-    border:2px solid #333;
-    box-shadow:0 0 4px rgba(0,0,0,0.25);
-    text-align:center;
+    font-weight: bold;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;       
+    height: 60px;
+    border-radius: 50%;
+    border: 2px solid #333;
+    box-shadow: 0 0 4px rgba(0,0,0,0.25);
+    overflow: hidden;
+    text-align: center;
+    line-height: 1.1;
+    padding: 0;
 }
 
 /* ZIP Checker */
@@ -70,6 +82,11 @@ body { margin:0; font-family:Arial, sans-serif; }
 <body>
 
 <h1 style="text-align:center; margin:15px 0;">Chicago Roof & Repair Alliance — StormWatch™</h1>
+
+<div id="toggleContainer">
+  <button class="toggle-btn" onclick="setDisplay('severity')">Show Severity</button>
+  <button class="toggle-btn" onclick="setDisplay('wind')">Show Wind</button>
+</div>
 
 <div id="map"></div>
 
@@ -92,199 +109,119 @@ body { margin:0; font-family:Arial, sans-serif; }
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
-// --------------------------------------------------
-// ZIP CENTROIDS (Chicago + collar suburbs)
+// -----------------------------
+// 100 ZIPs Chicago + suburbs
 var zips = [
-  // ----- Chicago Core -----
-  { zip:"60601", center:[41.886, -87.623] },
-  { zip:"60602", center:[41.883, -87.628] },
-  { zip:"60603", center:[41.880, -87.626] },
-  { zip:"60604", center:[41.878, -87.629] },
-  { zip:"60605", center:[41.867, -87.624] },
-  { zip:"60606", center:[41.882, -87.637] },
-  { zip:"60607", center:[41.875, -87.651] },
-  { zip:"60608", center:[41.850, -87.670] },
-  { zip:"60609", center:[41.798, -87.657] },
-  { zip:"60610", center:[41.903, -87.631] },
-  { zip:"60611", center:[41.902, -87.618] },
-  { zip:"60612", center:[41.880, -87.682] },
-  { zip:"60613", center:[41.922, -87.652] },
-  { zip:"60614", center:[41.922, -87.653] },
-  { zip:"60615", center:[41.815, -87.605] },
-  { zip:"60616", center:[41.827, -87.618] },
-  { zip:"60617", center:[41.737, -87.550] },
-  { zip:"60618", center:[41.922, -87.701] },
-  { zip:"60619", center:[41.732, -87.618] },
-  { zip:"60620", center:[41.721, -87.642] },
-  { zip:"60621", center:[41.788, -87.631] },
-  { zip:"60622", center:[41.902, -87.681] },
-  { zip:"60623", center:[41.849, -87.712] },
-  { zip:"60624", center:[41.876, -87.717] },
-  { zip:"60625", center:[41.971, -87.703] },
-  { zip:"60626", center:[42.013, -87.681] },
-  { zip:"60628", center:[41.725, -87.608] },
-  { zip:"60629", center:[41.780, -87.713] },
-  { zip:"60630", center:[41.972, -87.763] },
-  { zip:"60631", center:[41.993, -87.798] },
-  { zip:"60632", center:[41.841, -87.747] },
-  { zip:"60633", center:[41.754, -87.556] },
-  { zip:"60634", center:[41.932, -87.780] },
-  { zip:"60636", center:[41.789, -87.678] },
-  { zip:"60637", center:[41.811, -87.605] },
-  { zip:"60638", center:[41.850, -87.788] },
-  { zip:"60639", center:[41.917, -87.749] },
-  { zip:"60640", center:[41.954, -87.654] },
-  { zip:"60641", center:[41.934, -87.741] },
-  { zip:"60642", center:[41.888, -87.671] },
-  { zip:"60643", center:[41.738, -87.669] },
-  { zip:"60644", center:[41.888, -87.738] },
-  { zip:"60645", center:[42.012, -87.692] },
-  { zip:"60646", center:[42.024, -87.766] },
-  { zip:"60647", center:[41.912, -87.701] },
-  { zip:"60649", center:[41.773, -87.586] },
-  { zip:"60651", center:[41.915, -87.752] },
-  { zip:"60652", center:[41.721, -87.702] },
-  { zip:"60653", center:[41.833, -87.619] },
-  { zip:"60655", center:[41.693, -87.583] },
-  { zip:"60656", center:[41.986, -87.747] },
-  { zip:"60657", center:[41.940, -87.648] },
-  { zip:"60659", center:[42.009, -87.693] },
-  { zip:"60660", center:[42.022, -87.670] },
-
-  // ----- Collar Suburbs (Sample 50+) -----
-  { zip:"60004", center:[42.053, -87.842] }, { zip:"60005", center:[42.051, -87.859] },
-  { zip:"60007", center:[41.989, -87.883] }, { zip:"60008", center:[42.025, -87.895] },
-  { zip:"60010", center:[42.010, -87.924] }, { zip:"60016", center:[42.041, -87.900] },
-  { zip:"60018", center:[42.008, -87.916] }, { zip:"60025", center:[41.987, -87.815] },
-  { zip:"60026", center:[42.001, -87.804] }, { zip:"60030", center:[42.005, -87.897] },
-  { zip:"60031", center:[41.994, -87.954] }, { zip:"60035", center:[42.037, -87.884] },
-  { zip:"60040", center:[41.886, -87.970] }, { zip:"60041", center:[41.942, -87.888] },
-  { zip:"60045", center:[42.014, -87.922] }, { zip:"60053", center:[42.027, -87.822] },
-  { zip:"60056", center:[41.983, -87.815] }, { zip:"60062", center:[42.010, -87.927] },
-  { zip:"60067", center:[41.981, -87.837] }, { zip:"60068", center:[41.989, -87.924] },
-  { zip:"60106", center:[41.845, -87.986] }, { zip:"60126", center:[41.891, -87.940] },
-  { zip:"60130", center:[41.911, -87.990] }, { zip:"60148", center:[41.870, -88.020] },
-  { zip:"60169", center:[41.793, -88.015] }, { zip:"60172", center:[41.906, -88.074] },
-  { zip:"60176", center:[41.891, -88.090] }, { zip:"60181", center:[41.850, -87.973] },
-  { zip:"60402", center:[41.836, -87.791] }, { zip:"60409", center:[41.780, -87.845] },
-  { zip:"60411", center:[41.814, -87.762] }, { zip:"60422", center:[41.813, -87.887] },
-  { zip:"60423", center:[41.794, -87.839] }, { zip:"60424", center:[41.795, -87.690] },
-  { zip:"60425", center:[41.762, -87.764] }, { zip:"60439", center:[41.684, -87.810] },
-  { zip:"60440", center:[41.697, -88.074] }, { zip:"60441", center:[41.717, -87.924] },
-  { zip:"60442", center:[41.788, -87.886] }, { zip:"60443", center:[41.741, -87.830] },
-  { zip:"60446", center:[41.758, -87.772] }, { zip:"60453", center:[41.644, -87.831] },
-  { zip:"60513", center:[41.786, -88.141] }, { zip:"60521", center:[41.854, -88.190] },
-  { zip:"60540", center:[41.772, -88.153] }, { zip:"60543", center:[41.849, -88.173] },
-  { zip:"60559", center:[41.854, -87.936] }, { zip:"60563", center:[41.798, -88.144] },
-  { zip:"60564", center:[41.807, -88.160] }, { zip:"60565", center:[41.847, -87.980] },
-  { zip:"60585", center:[41.809, -87.974] }, { zip:"60586", center:[41.807, -88.005] }
+{ zip:"60601", center:[41.886,-87.623]},{ zip:"60602", center:[41.883,-87.628]},{ zip:"60603", center:[41.880,-87.626]},
+{ zip:"60604", center:[41.878,-87.629]},{ zip:"60605", center:[41.867,-87.624]},{ zip:"60606", center:[41.882,-87.637]},
+{ zip:"60607", center:[41.875,-87.651]},{ zip:"60608", center:[41.850,-87.670]},{ zip:"60609", center:[41.798,-87.657]},
+{ zip:"60610", center:[41.903,-87.631]},{ zip:"60611", center:[41.902,-87.618]},{ zip:"60612", center:[41.880,-87.682]},
+{ zip:"60613", center:[41.922,-87.652]},{ zip:"60614", center:[41.922,-87.653]},{ zip:"60615", center:[41.815,-87.605]},
+{ zip:"60616", center:[41.827,-87.618]},{ zip:"60617", center:[41.737,-87.550]},{ zip:"60618", center:[41.922,-87.701]},
+{ zip:"60619", center:[41.732,-87.618]},{ zip:"60620", center:[41.721,-87.642]},{ zip:"60621", center:[41.788,-87.631]},
+{ zip:"60622", center:[41.902,-87.681]},{ zip:"60623", center:[41.849,-87.712]},{ zip:"60624", center:[41.876,-87.717]},
+{ zip:"60625", center:[41.971,-87.703]},{ zip:"60626", center:[42.013,-87.681]},{ zip:"60628", center:[41.725,-87.608]},
+{ zip:"60629", center:[41.780,-87.713]},{ zip:"60630", center:[41.972,-87.780]},{ zip:"60631", center:[41.993,-87.798]},
+{ zip:"60632", center:[41.841,-87.747]},{ zip:"60633", center:[41.754,-87.556]},{ zip:"60634", center:[41.932,-87.780]},
+{ zip:"60636", center:[41.789,-87.678]},{ zip:"60637", center:[41.811,-87.605]},{ zip:"60638", center:[41.850,-87.788]},
+{ zip:"60639", center:[41.917,-87.749]},{ zip:"60640", center:[41.954,-87.654]},{ zip:"60641", center:[41.934,-87.741]},
+{ zip:"60642", center:[41.888,-87.671]},{ zip:"60643", center:[41.738,-87.669]},{ zip:"60644", center:[41.888,-87.738]},
+{ zip:"60645", center:[42.012,-87.692]},{ zip:"60646", center:[42.024,-87.766]},{ zip:"60647", center:[41.912,-87.701]},
+{ zip:"60649", center:[41.773,-87.586]},{ zip:"60651", center:[41.915,-87.752]},{ zip:"60652", center:[41.721,-87.702]},
+{ zip:"60653", center:[41.833,-87.619]},{ zip:"60655", center:[41.693,-87.583]},{ zip:"60656", center:[41.986,-87.747]},
+{ zip:"60657", center:[41.940,-87.648]},{ zip:"60659", center:[42.009,-87.693]},{ zip:"60660", center:[42.022,-87.670]},
+{ zip:"60004", center:[42.053,-87.842]},{ zip:"60005", center:[42.051,-87.859]},{ zip:"60007", center:[41.989,-87.883]},
+{ zip:"60008", center:[42.025,-87.895]},{ zip:"60010", center:[42.010,-87.924]},{ zip:"60016", center:[42.041,-87.900]},
+{ zip:"60018", center:[42.008,-87.916]},{ zip:"60025", center:[41.987,-87.815]},{ zip:"60026", center:[42.001,-87.804]},
+{ zip:"60030", center:[42.005,-87.897]},{ zip:"60031", center:[41.994,-87.954]},{ zip:"60035", center:[42.037,-87.884]},
+{ zip:"60040", center:[41.886,-87.970]},{ zip:"60041", center:[41.942,-87.888]},{ zip:"60045", center:[42.014,-87.922]},
+{ zip:"60053", center:[42.027,-87.822]},{ zip:"60056", center:[41.983,-87.815]},{ zip:"60062", center:[42.010,-87.927]},
+{ zip:"60067", center:[41.981,-87.837]},{ zip:"60068", center:[41.989,-87.924]},{ zip:"60106", center:[41.845,-87.986]},
+{ zip:"60126", center:[41.891,-87.940]},{ zip:"60130", center:[41.911,-87.990]},{ zip:"60148", center:[41.870,-88.020]},
+{ zip:"60169", center:[41.793,-88.015]},{ zip:"60172", center:[41.906,-88.074]},{ zip:"60176", center:[41.891,-88.090]},
+{ zip:"60181", center:[41.850,-87.973]},{ zip:"60402", center:[41.836,-87.791]},{ zip:"60409", center:[41.780,-87.845]},
+{ zip:"60411", center:[41.814,-87.762]},{ zip:"60422", center:[41.813,-87.887]},{ zip:"60423", center:[41.794,-87.839]},
+{ zip:"60424", center:[41.795,-87.690]},{ zip:"60425", center:[41.762,-87.764]},{ zip:"60439", center:[41.684,-87.810]},
+{ zip:"60440", center:[41.697,-88.074]},{ zip:"60441", center:[41.717,-87.924]},{ zip:"60442", center:[41.788,-87.886]},
+{ zip:"60443", center:[41.741,-87.830]},{ zip:"60446", center:[41.758,-87.772]},{ zip:"60453", center:[41.644,-87.831]},
+{ zip:"60513", center:[41.786,-88.141]},{ zip:"60521", center:[41.854,-88.190]},{ zip:"60540", center:[41.772,-88.153]},
+{ zip:"60543", center:[41.849,-88.173]},{ zip:"60559", center:[41.854,-87.936]},{ zip:"60563", center:[41.798,-88.144]},
+{ zip:"60564", center:[41.807,-88.160]},{ zip:"60565", center:[41.847,-87.980]},{ zip:"60585", center:[41.809,-87.974]},
+{ zip:"60586", center:[41.807,-88.005]}
 ];
 
-
-// --------------------------------------------------
-// Pastel colors
+// -----------------------------
+// Pastel color helpers
 function getColor(score){
   if(score<=25) return "#A8E6CF";
   if(score<=50) return "#FFD3B6";
   if(score<=75) return "#FFAAA5";
   return "#FF8B94";
 }
-
-function getWindColor(speed){
-  if(speed<10) return "#bcdff5";
-  if(speed<20) return "#8dc1e8";
-  if(speed<30) return "#5aa3db";
-  return "#2c82c9";
-}
-
-// Labels
 function getSeverityLabel(score){
   if(score<=25) return "Low";
   if(score<=50) return "Mod";
   if(score<=75) return "High";
   return "Severe";
 }
-function getWindLabel(speed){ return speed + " mph"; }
 
-// --------------------------------------------------
+// -----------------------------
 // Map
 var map = L.map('map').setView([41.85,-87.65],10);
-
-// Carto Light Basemap (muted)
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-  subdomains:'abcd',
-  maxZoom:19
+  subdomains:'abcd', maxZoom:19
 }).addTo(map);
 
-var stormLayer = L.layerGroup().addTo(map);
-var windLayer = L.layerGroup();
-var radarLayer = L.tileLayer(
-  "https://tilecache.rainviewer.com/v2/radar/nowcast_0/512/{z}/{x}/{y}/1/1_1.png",
-  { opacity:0.6 }
-);
+var bubbleLayer = L.layerGroup().addTo(map);
+var displayMode = 'severity'; // default text
 
-// --------------------------------------------------
-// Fetch Weather & Build Layers
+// -----------------------------
+// Fetch Weather & create bubbles
 async function loadData(){
-  stormLayer.clearLayers();
-  windLayer.clearLayers();
+  bubbleLayer.clearLayers();
 
   for(let z of zips){
     let lat=z.center[0], lon=z.center[1];
-    
-    // Open-Meteo API
+
     const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`;
     const r=await fetch(url);
     const w=await r.json();
 
     let wind = Math.round(w.current_weather.windspeed || 0);
+    let temp = w.current_weather.temperature;
     let precip = w.current_weather.precipitation || 0;
 
-    // Severity scoring
-    let score = 0;
+    // compute severity score
+    let score=0;
     if(precip>3) score+=40;
     if(wind>25) score+=30;
-    // Simulate extreme cold or snow hazard (optional)
-    if(w.current_weather.temperature<=32) score+=30;
+    if(temp<=32) score+=30;
     if(score>100) score=100;
 
-    // --------------------------
-    // Storm Bubble
-    let sevLabel = getSeverityLabel(score);
-    let stormIcon = L.divIcon({
-      html:`<div class="storm-bubble" style="background:${getColor(score)}">${sevLabel}</div>`,
-      iconSize:[60,60], iconAnchor:[30,30]
-    });
-    L.marker(z.center,{icon:stormIcon})
-      .bindPopup(`<b>${z.zip}</b><br>Severity: ${sevLabel}<br>Score: ${score}`)
-      .addTo(stormLayer);
+    // create divIcon
+    let iconText = (displayMode==='severity') ? getSeverityLabel(score) : wind+" mph";
 
-    // --------------------------
-    // Wind Bubble
-    let windLabel = getWindLabel(wind);
-    let windIcon = L.divIcon({
-      html:`<div class="storm-bubble" style="background:${getWindColor(wind)}">${windLabel}</div>`,
+    let bubbleIcon=L.divIcon({
+      html:`<div class="storm-bubble" style="background:${getColor(score)}">${iconText}</div>`,
       iconSize:[60,60], iconAnchor:[30,30]
     });
-    L.marker(z.center,{icon:windIcon})
-      .bindPopup(`<b>${z.zip}</b><br>Wind: ${wind} mph`)
-      .addTo(windLayer);
+
+    L.marker(z.center,{icon:bubbleIcon})
+      .bindPopup(`<b>${z.zip}</b><br>Severity: ${getSeverityLabel(score)}<br>Wind: ${wind} mph<br>Score: ${score}`)
+      .addTo(bubbleLayer);
   }
 }
-
 loadData();
 
-// --------------------------------------------------
-// Layer Controls
-var overlays = {
-  "Storm Severity": stormLayer,
-  "Wind Speed": windLayer,
-  "Radar": radarLayer
-};
-L.control.layers({}, overlays).addTo(map);
+// -----------------------------
+// Toggle between severity and wind
+function setDisplay(mode){
+  displayMode=mode;
+  loadData();
+}
 
-// --------------------------------------------------
+// -----------------------------
 // ZIP Checker
 function checkZip(){
   let z = document.getElementById("zipInput").value.trim();
