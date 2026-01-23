@@ -51,12 +51,12 @@
 </div>
 
 <div class="legend">
-  <div><span style="background:yellow"></span>Hail 0.25"-1.5"</div>
-  <div><span style="background:red"></span>Hail 1.5"+</div>
-  <div><span style="background:blue"></span>Thunderstorm Wind</div>
-  <div><span style="background:purple"></span>Tornado</div>
-  <div><span style="background:lightblue"></span>Heavy Rain / Flash Flood</div>
-  <div><span style="background:cyan"></span>Winter Storm / Ice / Extreme Cold</div>
+  <div><span style="background:yellow"></span>Hail / Thunderstorm</div>
+  <div><span style="background:blue"></span>Wind</div>
+  <div><span style="background:purple"></span>Tornado (simulated)</div>
+  <div><span style="background:lightblue"></span>Flood / Rain</div>
+  <div><span style="background:cyan"></span>Extreme Cold / Ice</div>
+  <div><span style="background:cyan"></span>Winter Storm / Snow</div>
 </div>
 
 <div class="toggle-container">
@@ -69,143 +69,155 @@
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.2/papaparse.min.js"></script>
 
 <script>
-  // ==== Map Setup ====
-  var map = L.map('map').setView([41.85, -87.65], 10);
-  L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
+var map = L.map('map').setView([41.85, -87.65], 10);
+L.tileLayer('https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}{r}.png', {
     attribution: '&copy; OpenStreetMap &copy; CartoDB'
-  }).addTo(map);
+}).addTo(map);
 
-  // ==== Hazard Data Structures ====
-  var hazardLayers = {
-    hail: L.layerGroup().addTo(map),
-    wind: L.layerGroup().addTo(map),
-    tornado: L.layerGroup().addTo(map),
-    flood: L.layerGroup().addTo(map),
-    cold: L.layerGroup().addTo(map),
-    winter: L.layerGroup().addTo(map)
-  };
+// Hazard layers
+var hazardLayers = {
+  hail: L.layerGroup().addTo(map),
+  wind: L.layerGroup().addTo(map),
+  tornado: L.layerGroup().addTo(map),
+  flood: L.layerGroup().addTo(map),
+  cold: L.layerGroup().addTo(map),
+  winter: L.layerGroup().addTo(map)
+};
 
-  var stormZips = {};
+var stormZips = {};
 
-  var hazardWeights = {
-    "tornado":10,
-    "hail":30,
-    "flood":25,
-    "wind":20,
-    "cold":20,
-    "winter":15
-  };
+var hazardWeights = {
+  "tornado":10,
+  "hail":30,
+  "flood":25,
+  "wind":20,
+  "cold":20,
+  "winter":15
+};
 
-  var hazardColors = {
-    "hail":"yellow",
-    "wind":"blue",
-    "tornado":"purple",
-    "flood":"lightblue",
-    "cold":"cyan",
-    "winter":"cyan"
-  };
+var hazardColors = {
+  "hail":"yellow",
+  "wind":"blue",
+  "tornado":"purple",
+  "flood":"lightblue",
+  "cold":"cyan",
+  "winter":"cyan"
+};
 
-  // ==== Load NOAA CSV (replace with your CSV URL) ====
-  var csvUrl = 'https://example.com/StormEvents_sample.csv'; // Replace with real CSV
+// Chicago ZIPs with lat/lon (sample set)
+var zipCoords = {
+  "60601":[41.885, -87.622],
+  "60602":[41.883, -87.634],
+  "60603":[41.881, -87.628],
+  "60604":[41.879, -87.629],
+  "60605":[41.867, -87.624],
+  "60606":[41.883, -87.639],
+  "60607":[41.874, -87.649],
+  "60608":[41.850, -87.669],
+  "60609":[41.833, -87.668],
+  "60610":[41.925, -87.638]
+  // Add more ZIPs as needed
+};
 
-  Papa.parse(csvUrl,{
-    download:true,
-    header:true,
-    complete:function(results){
-      results.data.forEach(function(row){
-        var lat = parseFloat(row.BEGIN_LAT);
-        var lon = parseFloat(row.BEGIN_LON);
-        var zip = row.ZIPCODE;
-        var typeRaw = row.EVENT_TYPE || "";
-        var size = parseFloat(row.MAGNITUDE) || 0;
+// Function to fetch weather data for a ZIP
+async function fetchWeather(lat, lon){
+  var url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_min,precipitation_sum,snowfall_sum,weathercode&timezone=America/Chicago`;
+  var res = await fetch(url);
+  var data = await res.json();
+  return data.daily;
+}
 
-        if(!lat || !lon) return;
+// Process all ZIPs
+Object.keys(zipCoords).forEach(async function(zip){
+  var lat = zipCoords[zip][0];
+  var lon = zipCoords[zip][1];
+  var daily = await fetchWeather(lat, lon);
 
-        var typeLower = typeRaw.trim().toLowerCase();
-        var hazardKey = null;
+  // Initialize hazards for this ZIP
+  stormZips[zip] = [];
 
-        if(typeLower.includes("hail")) hazardKey="hail";
-        else if(typeLower.includes("wind")) hazardKey="wind";
-        else if(typeLower.includes("tornado")) hazardKey="tornado";
-        else if(typeLower.includes("flood")) hazardKey="flood";
-        else if(typeLower.includes("ice") || typeLower.includes("cold")) hazardKey="cold";
-        else if(typeLower.includes("winter")) hazardKey="winter";
+  var tempMin = daily.temperature_2m_min[0];
+  var precip = daily.precipitation_sum[0];
+  var snow = daily.snowfall_sum[0];
 
-        if(hazardKey){
-          var color = hazardColors[hazardKey];
-          var marker = L.circleMarker([lat,lon],{
-            radius: Math.max(size*4 || 4,3),
-            fillColor: color,
-            color:'#000',
-            weight:1,
-            fillOpacity:0.7
-          }).bindPopup(typeRaw + (size? ' – Size: '+size+'"':''));
-          marker.addTo(hazardLayers[hazardKey]);
+  // Extreme Cold
+  if(tempMin < 20){
+    stormZips[zip].push({hazard:"cold"});
+    L.circleMarker([lat,lon],{radius:8,fillColor:hazardColors.cold,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Extreme Cold / Ice")
+      .addTo(hazardLayers.cold);
+  }
 
-          // Record by ZIP
-          if(zip){
-            if(!stormZips[zip]) stormZips[zip]=[];
-            stormZips[zip].push({hazard:hazardKey,size:size});
-          }
-        }
-      });
-    }
+  // Winter Storm
+  if(snow > 2){
+    stormZips[zip].push({hazard:"winter"});
+    L.circleMarker([lat,lon],{radius:8,fillColor:hazardColors.winter,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Winter Storm / Snow")
+      .addTo(hazardLayers.winter);
+  }
+
+  // Hail / Thunderstorm simulation
+  if(precip > 0.1 && Math.random()>0.5){ // simple proxy
+    stormZips[zip].push({hazard:"hail"});
+    L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.hail,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Thunderstorm / Hail")
+      .addTo(hazardLayers.hail);
+  }
+
+  // Wind simulation
+  if(precip > 0.2 && Math.random()>0.3){
+    stormZips[zip].push({hazard:"wind"});
+    L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.wind,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Wind / Severe Thunderstorm")
+      .addTo(hazardLayers.wind);
+  }
+
+  // Rare Tornado simulation
+  if(Math.random()<0.02){
+    stormZips[zip].push({hazard:"tornado"});
+    L.circleMarker([lat,lon],{radius:10,fillColor:hazardColors.tornado,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Tornado (Simulated)")
+      .addTo(hazardLayers.tornado);
+  }
+
+  // Flood / Heavy Rain
+  if(precip > 1){
+    stormZips[zip].push({hazard:"flood"});
+    L.circleMarker([lat,lon],{radius:6,fillColor:hazardColors.flood,color:'#000',weight:1,fillOpacity:0.7})
+      .bindPopup("Flood / Heavy Rain")
+      .addTo(hazardLayers.flood);
+  }
+});
+
+// ==== Hazard Toggle Controls ====
+document.getElementById("toggleHail").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.hail):map.removeLayer(hazardLayers.hail);});
+document.getElementById("toggleWind").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.wind):map.removeLayer(hazardLayers.wind);});
+document.getElementById("toggleTornado").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.tornado):map.removeLayer(hazardLayers.tornado);});
+document.getElementById("toggleFlood").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.flood):map.removeLayer(hazardLayers.flood);});
+document.getElementById("toggleCold").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.cold):map.removeLayer(hazardLayers.cold);});
+document.getElementById("toggleWinter").addEventListener("change",function(e){this.checked?map.addLayer(hazardLayers.winter):map.removeLayer(hazardLayers.winter);});
+
+// ==== ZIP Code Checker + 0-100 Score ====
+document.getElementById("zipButton").addEventListener("click",function(){
+  var zip = document.getElementById("zipInput").value.trim();
+  var out = document.getElementById("zipResults");
+  if(!stormZips[zip]){
+    out.innerHTML="No severe weather recorded for this ZIP.";
+    return;
+  }
+  var score = 0;
+  var messages = [];
+  stormZips[zip].forEach(function(e){
+    messages.push(e.hazard);
+    score += hazardWeights[e.hazard] || 0;
   });
-
-  // ==== Hazard Toggle Controls ====
-  document.getElementById("toggleHail").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.hail);
-    else map.removeLayer(hazardLayers.hail);
-  });
-  document.getElementById("toggleWind").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.wind);
-    else map.removeLayer(hazardLayers.wind);
-  });
-  document.getElementById("toggleTornado").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.tornado);
-    else map.removeLayer(hazardLayers.tornado);
-  });
-  document.getElementById("toggleFlood").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.flood);
-    else map.removeLayer(hazardLayers.flood);
-  });
-  document.getElementById("toggleCold").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.cold);
-    else map.removeLayer(hazardLayers.cold);
-  });
-  document.getElementById("toggleWinter").addEventListener("change",function(e){
-    if(this.checked) map.addLayer(hazardLayers.winter);
-    else map.removeLayer(hazardLayers.winter);
-  });
-
-  // ==== ZIP Code Checker + 0-100 Storm Severity ====
-  document.getElementById("zipButton").addEventListener("click",function(){
-    var zip = document.getElementById("zipInput").value.trim();
-    var out = document.getElementById("zipResults");
-    if(!stormZips[zip]){
-      out.innerHTML = "No severe weather recorded for this ZIP — check again after major storms.";
-      return;
-    }
-
-    var events = stormZips[zip];
-    var messages = [];
-    var score = 0;
-
-    events.forEach(function(e){
-      messages.push(e.hazard);
-      if(hazardWeights[e.hazard]) score += hazardWeights[e.hazard];
-    });
-
-    if(score>120) score=120; // cap at max total
-    var normalized = Math.round(score/120*100); // 0-100 scale
-
-    out.innerHTML = "<strong>Recent severe weather in "+zip+":</strong> "+
+  if(score>120) score=120;
+  var normalized = Math.round(score/120*100);
+  out.innerHTML = "<strong>Recent severe weather in "+zip+":</strong> "+
       messages.join(", ")+"<br><strong>Storm Severity Score:</strong> "+normalized+"/100";
-  });
-
+});
 </script>
 </body>
 </html>
